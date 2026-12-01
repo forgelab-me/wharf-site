@@ -150,6 +150,10 @@ On disk, the two forms differ. `file:` needs its `secrets/<KEY>` file to last as
 `file:` also needs the agent's stacks directory bind-mounted at a matching host and container path, which the install command on the [Hosts](/guide/hosts#add-an-agent) page already sets up. `environment:` has no such requirement.
 :::
 
+::: tip The secret has to sit inside a config file?
+An application that reads its password from a JSON or `.conf` file can't take it from `${KEY}` or `/run/secrets`. Keep the file in Git with placeholders instead, and let Wharf fill them in: see [Config templates](/guide/config-templates).
+:::
+
 ::: warning The name must match
 Compose reads `${DB_PASSWORD}` from a variable called `DB_PASSWORD`. If no key has that name, Compose does not fail: it prints `The "DB_PASSWORD" variable is not set` in the deployment output and starts the container with an empty value, and the application complains later. With [references](/guide/secret-references#the-name-on-the-left), the name on the left of each line is the one to match.
 :::

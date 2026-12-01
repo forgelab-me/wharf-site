@@ -49,6 +49,7 @@ export default defineConfig({
         items: [
           { text: 'Secrets', link: '/guide/secrets' },
           { text: 'Secret references', link: '/guide/secret-references' },
+          { text: 'Config templates', link: '/guide/config-templates' },
           { text: 'Secret providers', link: '/guide/secret-providers' },
           { text: 'OpenBao / Vault', link: '/guide/openbao-vault' },
           { text: 'Bitwarden', link: '/guide/bitwarden' },
