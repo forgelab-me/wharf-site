@@ -28,11 +28,11 @@ Wharf exists to close that gap end to end. Every design decision is measured aga
 
 Two processes, talking over two different channels:
 
-- The **controller** serves the UI and holds two physically separate stores — the main database (stacks, hosts, deployments, image policies) and an isolated `secrets-service` store (private keys, registry credentials), opened by a different code path with its own file permissions. A SQL-injection bug in the main store still can't read a private key it was never given a handle to.
+- The **controller** serves the UI and holds two physically separate stores — the main database (stacks, hosts, deployments, image policies) and an isolated `secrets-service` store (private keys, registry credentials, and the credentials for [secret providers](/guide/secret-providers) and [backup destinations](/guide/volume-backups)), opened by a different code path with its own file permissions. A SQL-injection bug in the main store still can't read a private key it was never given a handle to.
 - An **agent** runs on every Docker host, holding `docker.sock` — nothing else does. It reaches the controller over one persistent mTLS tunnel that carries state (containers/images/volumes/networks), commands (restart, deploy, decrypt-relay), and nothing else. It talks to a Git host and a registry **directly** — that traffic never passes through the controller at all.
 
 <figure>
-<svg viewBox="0 0 860 380" role="img" aria-label="Wharf's architecture: a browser talks to the Controller's UI; the Controller holds two separate stores, a main database and an isolated secrets-service; the Controller and each host's Agent talk over one persistent mTLS tunnel carrying state, commands, and a secrets relay; the Agent reaches a Git host and a registry directly, not through the Controller." xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 860 380" role="img" aria-label="Wharf's architecture: a browser talks to the Controller's UI; the Controller holds two separate stores, a main database and an isolated secrets-service; the Controller and each host's Agent talk over one persistent mTLS tunnel carrying state, commands, and a secrets relay; the Agent reaches a Git host and a registry directly, not through the Controller; only the Controller logs in to an external secret provider, and it passes the values on to the Agent through the secrets relay." xmlns="http://www.w3.org/2000/svg">
   <defs>
     <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
@@ -64,7 +64,8 @@ Two processes, talking over two different channels:
   <text x="403" y="100" text-anchor="middle" font-size="11.5" font-weight="600" fill="#2dd4bf">secrets-service</text>
   <text x="403" y="120" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75">private keys</text>
   <text x="403" y="136" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75">registry creds</text>
-  <text x="403" y="152" text-anchor="middle" font-size="10" font-weight="600" fill="#2dd4bf">isolated store</text>
+  <text x="403" y="152" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75">provider creds</text>
+  <text x="403" y="168" text-anchor="middle" font-size="10" font-weight="600" fill="#2dd4bf">isolated store</text>
 
   <text x="340" y="270" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.6">agent channel — :8443 (mTLS)</text>
 
@@ -96,11 +97,22 @@ Two processes, talking over two different channels:
   <!-- arrow agent -> registry -->
   <line x1="690" y1="220" x2="690" y2="296" stroke="currentColor" stroke-opacity="0.5" marker-end="url(#arrow2)" />
   <text x="702" y="262" font-size="10" fill="currentColor" fill-opacity="0.7">docker pull</text>
+
+  <!-- Secret provider -->
+  <rect x="240" y="322" width="200" height="48" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.5" />
+  <text x="340" y="344" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Secret provider</text>
+  <text x="340" y="360" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.6">OpenBao · Bitwarden · Infisical</text>
+
+  <!-- arrow controller -> secret provider -->
+  <line x1="340" y1="300" x2="340" y2="318" stroke="currentColor" stroke-opacity="0.5" marker-end="url(#arrow2)" />
+  <text x="352" y="313" font-size="10" fill="currentColor" fill-opacity="0.7">log in, read</text>
 </svg>
-<figcaption>The controller and each host's agent share one persistent mTLS tunnel; a Git host and a registry are reached by the agent directly, never proxied through the controller.</figcaption>
+<figcaption>The controller and each host's agent share one persistent mTLS tunnel; a Git host and a registry are reached by the agent directly, never proxied through the controller. An external secret provider is reached by the controller alone.</figcaption>
 </figure>
 
 The controller also talks to a registry on its own, separately from any agent — checking whether a tracked image's tag has moved to a new digest (see [image update policies](/guide/image-policies)) doesn't need a host at all.
+
+It is also the only one that talks to an external [secret provider](/guide/secret-providers) (OpenBao or Vault, Bitwarden Secrets Manager, Infisical). When a stack's [`secrets.refs.yaml`](/guide/secret-references) points at one, the controller logs in with credentials from its isolated store and reads the values at deploy time. The agent receives only the final variables, for the length of one deploy, and never holds a provider credential.
 
 ## Next
 
