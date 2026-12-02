@@ -20,8 +20,9 @@ A reference reads `ref+<scheme>://<path>#/<field>`.
 | `sops` | The stack's own `secrets.enc.yaml` (either format) | Always `secrets.enc.yaml` | The key in that file |
 | `vault` | [OpenBao or HashiCorp Vault](/guide/openbao-vault) | `<mount>/<secret path>` | A field of the secret |
 | `bws` | [Bitwarden Secrets Manager](/guide/bitwarden) | `<project>/<secret key>` | `value` or `note` |
+| `infisical` | [Infisical](/guide/infisical) | `<project id>/<environment>[/<folder>]` | The secret's name |
 
-`vault` and `bws` go through a [connection](/guide/secret-providers) an administrator sets up once and attaches to the stack. Any other scheme fails the deploy with a clear message.
+Every scheme but `sops` goes through a [connection](/guide/secret-providers) an administrator sets up once and attaches to the stack. Any other scheme fails the deploy with a clear message.
 
 A reference never carries an address or credentials, so a repository can only ask for a path, never redirect Wharf to another server.
 
@@ -67,7 +68,7 @@ SOPHOS_TOKEN: ref+bws://homelab/{stack}_SOPHOS#/value
 sequenceDiagram
     participant A as Agent
     participant C as Controller
-    participant P as Provider (OpenBao, Vault, Bitwarden)
+    participant P as Provider
 
     A->>A: git clone, finds secrets.refs.yaml
     A->>C: POST /agent/resolve (deployment_id, refs file, secrets.enc.yaml)
@@ -97,12 +98,12 @@ resolve secrets.refs.yaml: controller refused (422): 2 reference(s) could not be
 | Message | What to do |
 |---|---|
 | `invalid secrets.refs.yaml:` followed by a key | The file itself is wrong: a literal value, a bad key name, a key twice, a query string, or braces other than `{stack}` |
-| `no provider for "x" is available` | The scheme is not one of `sops`, `vault`, `bws` |
-| `this stack has no vault connection` (or `bws`) | Nothing is attached. Add the provider under **Secret references** on the stack's page |
+| `no provider for "x" is available` | The scheme is not one of those in the table above |
+| `this stack has no <scheme> connection` | Nothing is attached. Add the provider under **Secret references** on the stack's page |
 | `path "…" is outside the prefixes allowed for this stack` | The reference is outside the connection's [path rules](/guide/path-rules) and the stack's allowed paths. Fix the reference, or ask an administrator to allow the path |
 | `{stack} cannot be used: the stack id … is not a plain id` | The stack's id is not a lowercase id. It cannot be put in a path |
 | `secrets.enc.yaml was not found next to the compose file` | A `ref+sops://` reference needs the file in the repository |
-| Anything else | The provider's own message: see [OpenBao / Vault](/guide/openbao-vault#errors-you-may-see) or [Bitwarden](/guide/bitwarden#errors-you-may-see) |
+| Anything else | The provider's own message: see **Errors you may see** on its page, listed under [Secret providers](/guide/secret-providers) |
 
 Polling only deploys when the branch moves, so it does not retry a failed deploy on the same commit. Once the cause is fixed, use **Deploy now**.
 

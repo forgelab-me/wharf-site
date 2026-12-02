@@ -37,7 +37,7 @@ services:
         target: /config/app.json
 ```
 
-The variables are the stack's own, the ones `${KEY}` reads in the compose file, whichever way they arrive: [`secrets.enc.yaml`](/guide/secrets), or [`secrets.refs.yaml`](/guide/secret-references) with OpenBao, Vault or Bitwarden. A secret does not have to be used anywhere else to be used here.
+The variables are the stack's own, the ones `${KEY}` reads in the compose file, whichever way they arrive: [`secrets.enc.yaml`](/guide/secrets), or [`secrets.refs.yaml`](/guide/secret-references) with an external secret provider. A secret does not have to be used anywhere else to be used here.
 
 ## The syntax
 

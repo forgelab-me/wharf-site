@@ -2,7 +2,7 @@
 
 A Git stack's [`secrets.refs.yaml`](/guide/secret-references) says which secrets it reads, and it lives in Git: whoever can push to that repository chooses the paths. **Path rules** are how you decide, once, on a [secret connection](/guide/secret-providers), what every stack that uses it may read, so that `blog` cannot read the secrets of `shop`, whatever its file says.
 
-A rule is checked by the controller on every deploy, before anything is read from the provider. A reference outside the rules fails the deployment without ever reaching OpenBao or Bitwarden.
+A rule is checked by the controller on every deploy, before anything is read from the provider. A reference outside the rules fails the deployment without ever reaching the provider.
 
 ## Where to set them
 
@@ -169,7 +169,7 @@ Check, in this order:
 1. **The id.** The rule has `blog` put in it, not the stack's name. `My Blog` is `my-blog`.
 2. **The spelling and the case.** `Blog_db` does not match `blog_*`.
 3. **The separator.** With `homelab/{stack}_*`, the key must start with `blog_`: `blog-db` or `blogdb` do not.
-4. **The number of segments.** For Bitwarden a reference is exactly `project/key`.
+4. **The number of segments.** Each provider expects a path of a given shape: see its page.
 5. **The rule is read at the next deploy.** Saving a rule changes nothing for a stack until it deploys again.
 
 ## Good to know

@@ -6,7 +6,7 @@ Wharf hands a stack's secrets to `docker compose up` as variables (and as files,
 |---|---|---|---|
 | **A form** on the stack's page | Local stacks | Encrypted on the controller | You write the compose file in Wharf |
 | **`secrets.enc.yaml`**, committed next to the compose file | Git stacks | In Git, encrypted to the stack's key | You want nothing but Git and Wharf |
-| **`secrets.refs.yaml`** with [references](/guide/secret-references) | Git stacks | In OpenBao, Vault or Bitwarden; Git only holds names | Secrets must never be in Git, or are shared and rotated elsewhere |
+| **`secrets.refs.yaml`** with [references](/guide/secret-references) | Git stacks | In an external secret manager; Git only holds names | Secrets must never be in Git, or are shared and rotated elsewhere |
 
 The first two are on this page. The third is a [file of references](/guide/secret-references) resolved by [secret providers](/guide/secret-providers), and can also point at `secrets.enc.yaml`, so the two mix.
 
@@ -164,4 +164,4 @@ A value may hold newlines, quotes, `#` or `$` (a credentials file for `smbclient
 
 ## Masking in the UI
 
-On a container's detail page, secret-sourced values are masked automatically. For a local stack, any value matching one of the stack's decrypted secrets is masked. For a Git stack (whose secrets the controller never holds centrally), any value the compose file set through `${...}` or `$VAR` substitution is. A literal value such as `TZ: 'America/Toronto'` still shows in plain text.
+On a container's detail page, secret-sourced values are masked automatically. For a local stack, any value matching one of the stack's decrypted secrets is masked. For a Git stack (whose secrets the controller never holds centrally), any value the compose file set through `${...}` or `$VAR` substitution is, whatever the form: `${KEY}`, `${KEY:?KEY must be set}`, `${KEY:-default}` and the other Compose operators. The list of those variables is recorded at each successful deploy, so a stack deployed before a change to its compose file shows the old list until it is deployed again. A literal value such as `TZ: 'America/Toronto'` still shows in plain text.

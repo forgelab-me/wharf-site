@@ -100,6 +100,10 @@ On creation Wharf generates the **repository password**, the one that encrypts t
 
 ![The repository password, shown once when the destination is created](/screenshots/backup-repo-password.png)
 
+::: warning Keep a copy of the repository password outside Wharf
+The password lives in the controller's key store, so if the controller is lost, the copy inside it is lost with it, and the backups can no longer be read. This matters most when you back up the controller's own data volume, which holds that key store. Put the password in a password manager now, while it is on screen. See [Backing up Wharf itself](/guide/backup-restore#backing-up-wharf-itself).
+:::
+
 **Test** mounts the share from a host you pick and writes a file to it. It tells you whether the share is reachable and writable, and whether that host already has a repository there.
 
 ## 2. Create a job
@@ -213,6 +217,10 @@ restic -r /mnt/backups/wharf/<host id> restore latest --tag volume:<name> --targ
 ```
 
 Each snapshot is tagged `wharf` and `volume:<name>`, taken with the host name `wharf-<host id>`, and holds the volume under `/volumes/<name>`.
+
+### The controller's own volume
+
+To back up Wharf itself, and to restore it when its machine is gone, see [Backing up Wharf itself](/guide/backup-restore#backing-up-wharf-itself).
 
 ## Security
 
