@@ -1,11 +1,11 @@
 # Audit log
 
-Admin-only, under **Settings → Audit log**. An append-only record of who did what, and of what Wharf did on its own: sign-in/sign-out (local and SSO), container restart/stop, a stack's whole lifecycle (create/deploy/undeploy/delete/rename/trigger/branch and compose path/image policy/secrets), hosts (approve/reject/rename/address), users, Git connections, registry credentials, SSO configuration, the volume file browser, volume backups, secret connections and references, vulnerability scanning, and the deployments Wharf starts by itself (a new commit seen by polling, an automatic image update).
+Admin-only, under **Settings → Audit log**. An append-only record of who did what, and of what Wharf did on its own: sign-in/sign-out (local and SSO), container restart/stop, a stack's whole lifecycle (create/deploy/undeploy/delete/rename/trigger/branch and compose path/image and certificate policy/secrets), hosts (approve/reject/rename/address), users, Git connections, registry credentials, SSO configuration, the volume file browser, volume backups, secret connections and references, vulnerability scanning, and the deployments Wharf starts by itself (a new commit seen by polling, an automatic image update, a renewed certificate).
 
 | Column | What it shows |
 |---|---|
 | Time | When it happened |
-| User | Who did it — the signed-in username, or a fixed name when nobody clicked: `webhook` for a deploy triggered by an external Git host, `polling` for one started by a new commit on a polling stack, `auto-update` for one started by an image policy set to auto, `agent` for a secret resolution during a deploy |
+| User | Who did it — the signed-in username, or a fixed name when nobody clicked: `webhook` for a deploy triggered by an external Git host, `polling` for one started by a new commit on a polling stack, `auto-update` for one started by an image or certificate policy set to auto, `agent` for a secret resolution during a deploy |
 | Action | A short machine-readable label, e.g. `stack.deploy`, `user.role_change` |
 | Target | What it acted on — a stack name, a username, a host id |
 | Detail | Whatever else is worth knowing, e.g. the new role, the trigger mode switched to, the short commit of a polled deploy (`commit 0123456`), or the service, image and new digest of an automatic update |
@@ -30,10 +30,13 @@ A deployment Wharf starts on its own is recorded the same way as one you start, 
 |---|---|---|
 | `stack.deploy_polling` | `polling` | The stack, and the short commit it moved to |
 | `stack.image_update_auto` | `auto-update` | The stack, and the service, image and short digest of the update |
+| `stack.cert_update_auto` | `auto-update` | The stack, and for each [certificate](/guide/infisical-certificates#redeploy-when-a-certificate-is-renewed) that was renewed, its common name and the Infisical ids of the old and the new one (`api.example.com: <old id> → <new id>`), never a value |
 | `stack.deploy_webhook` | `webhook` | The stack |
 | `volume_backup.run` | `backup-schedule` | The job, and the run it started (a manual run is under the user who clicked) |
 
-Only a deploy that was actually queued is logged. The first check of a new polling stack, which only records a starting point, is not; neither is an automatic update skipped because a deployment of that stack is already waiting. The stack's own page still lists every deployment with its trigger (`polling`, `image-update`, `webhook`, `manual`).
+Only a deploy that was actually queued is logged. The first check of a new polling stack, which only records a starting point, is not; neither is an automatic update skipped because a deployment of that stack is already waiting. The stack's own page still lists every deployment with its trigger (`polling`, `image-update`, `cert-update`, `webhook`, `manual`).
+
+What you do by hand from a stack's page is logged under your own name, in the same category: `stack.image_policy_change` and `stack.cert_policy_change` when you set a policy (the certificate's name and the policy, e.g. `api.example.com -> auto`), and `stack.image_update_apply` and `stack.cert_update_apply` when you click **Apply**.
 
 ## What isn't logged
 

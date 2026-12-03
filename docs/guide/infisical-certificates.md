@@ -12,7 +12,7 @@ TLS_CERT:         ref+infisicalcert://0b6c2f4e-8d1a-4c57-9e3b-6a1f5d7c2e90/api.e
 TLS_KEY:          ref+infisicalcert://0b6c2f4e-8d1a-4c57-9e3b-6a1f5d7c2e90/api.example.com#/key
 ```
 
-**Wharf only reads.** It never issues, renews, revokes or deletes a certificate: that stays in Infisical. A certificate that Infisical renews is picked up by the next deploy.
+**Wharf only reads.** It never issues, renews, revokes or deletes a certificate: that stays in Infisical. A certificate that Infisical renews is picked up by the next deploy, which a [certificate policy](#redeploy-when-a-certificate-is-renewed) can start for you.
 
 ## What goes where
 
@@ -57,7 +57,57 @@ Then attach the connection to the stack. The path a reference reads is `<applica
 
 ## 3. Use it in the compose file
 
-A PKCS#12 file, with its password:
+A certificate reaches a container in one of two ways. Prefer PEM whenever the application can read it.
+
+### PEM: nothing is left on the host
+
+`cert`, `chain`, `fullchain` and `key` are text, so a Compose secret can take them from the stack's variables with `environment:`. Compose then creates the file **inside the container**, and Wharf deletes the `.env` it wrote right after `docker compose up`: no copy stays in the stack's folder on the host.
+
+```yaml
+# secrets.refs.yaml
+TLS_CERT: ref+infisicalcert://0b6c2f4e-8d1a-4c57-9e3b-6a1f5d7c2e90/api.example.com#/fullchain
+TLS_KEY:  ref+infisicalcert://0b6c2f4e-8d1a-4c57-9e3b-6a1f5d7c2e90/api.example.com#/key
+```
+
+```yaml
+# compose file
+services:
+  traefik:
+    image: traefik:v3
+    secrets:
+      - tls_cert
+      - tls_key
+
+secrets:
+  tls_cert:
+    environment: TLS_CERT
+  tls_key:
+    environment: TLS_KEY
+```
+
+The files are `/run/secrets/tls_cert` and `/run/secrets/tls_key`, readable by every user of the container. The name after `environment:` has to be the name on the left of the line in `secrets.refs.yaml`. Point the application at them. For Traefik's file provider, a dynamic configuration:
+
+```yaml
+tls:
+  certificates:
+    - certFile: /run/secrets/tls_cert
+      keyFile: /run/secrets/tls_key
+```
+
+An ASP.NET Core application, such as Sentinet, reads the same pair in its Kestrel endpoint, without a password:
+
+```json
+"Certificate": {
+  "Path": "/run/secrets/tls_cert",
+  "KeyPath": "/run/secrets/tls_key"
+}
+```
+
+The content stays in the container's own writable layer, under Docker's data directory on the host and readable by root: what is gone is the copy in the stack's folder.
+
+### PKCS#12: a file that stays on the host
+
+For an application that insists on a `.pfx`. The file is binary, which an environment variable cannot carry, so it can only come as a `file:` secret. Wharf writes it in the stack's `secrets/` folder on the host, mode 0600, and keeps it for as long as the stack exists, as a bind mount needs its source whenever the container restarts. It comes with its password:
 
 ```yaml
 services:
@@ -74,30 +124,36 @@ secrets:
     file: ./secrets/API_PFX
 ```
 
-PEM for a server that reads files, such as Traefik's file provider (a dynamic configuration that points at `/run/secrets/tls_cert` and `/run/secrets/tls_key`):
-
-```yaml
-services:
-  traefik:
-    image: traefik:v3
-    secrets:
-      - tls_cert
-      - tls_key
-
-secrets:
-  tls_cert:
-    file: ./secrets/TLS_CERT
-  tls_key:
-    file: ./secrets/TLS_KEY
-```
-
-Wharf writes a `secrets/<KEY>` file only for the keys your compose file uses as `file:`, as described on the [Secrets](/guide/secrets#using-a-secret-in-your-compose-file) page. For `pfx`, that file holds the PKCS#12 file itself. If you read the same key as a variable (`${API_PFX}`), you get its base64 text, which is all a variable can hold.
+Wharf writes a `secrets/<KEY>` file only for the keys your compose file uses as `file:`, as described on the [Secrets](/guide/secrets#using-a-secret-in-your-compose-file) page, and the name after `./secrets/` has to be the name on the left of the line in `secrets.refs.yaml`. For `pfx`, that file holds the PKCS#12 file itself. Read as a variable (`${API_PFX}`) or through an `environment:` secret, the same key is its base64 text, which is all a variable can hold and not a file an application can open: use `file:` for `pfx`. A PEM field can use `file:` too, if you prefer a file on the host.
 
 **Needs agent 0.12.0 or later** for `pfx`. An older agent would write the base64 text instead of the file; so the controller refuses the deploy and says so, rather than let the application fail on a file it cannot read. Update the agent first (see [Hosts](/guide/hosts#agent-version)). The PEM fields work with any agent that supports [secret references](/guide/secret-references).
 
+## Redeploy when a certificate is renewed
+
+A certificate renewed in Infisical changes nothing on its own: the stack keeps running the file it was deployed with until it is deployed again. A policy makes Wharf notice the renewal, the way it notices a new image digest (see [Image update policies](/guide/image-policies)).
+
+On the stack's page, every certificate its `secrets.refs.yaml` reads gets a row under **Certificates**: one per application and common name, however many fields of it are used (`pfx`, `key`, …), and whatever the case the name is written in. A row appears after the first **successful** deployment that read the certificate — Wharf never guesses ahead of a deploy, so a stack that already read certificates before this existed needs one deploy to get its rows — and goes when a successful deployment no longer reads it. A stack that reads no certificate has no such panel.
+
+| Policy | Behavior |
+|---|---|
+| **Pinned** | Never checked, so no traffic to Infisical. The default. |
+| **Auto** | Redeployed automatically once a check finds a newer certificate. |
+| **Propose** | Flags **New certificate available** on the page and sends a [notification](/guide/notifications), once per certificate. **Apply** then deploys the stack. |
+
+**Newer** means another certificate of that name in that application, which expires later than the one the stack runs. **Applied** is the certificate the last successful deployment used, with its expiry date and the start of its Infisical id. It is the one that deployment itself picked, noted while it resolved its references and kept only once the deployment succeeded: a deployment that fails changes nothing, and a certificate issued while a deployment was running is not counted as applied. **Available** is the newest one the last check found. If the reference in `secrets.refs.yaml` changes, what was known about the old one is forgotten.
+
+A single global check runs every hour — not per stack, not configurable — over every row that is not pinned, so changing a policy from **Pinned** takes effect at the next one. It asks Infisical what it asks at a deploy to choose a certificate (the active certificates of that name in the application) and nothing else: **it never reads a certificate, a PKCS#12 export or a private key**, so watching for a renewal reads none. Two things keep it from reading more than a deploy would:
+
+- It uses each stack's **own connection**, with the credentials and the allowed paths the stack has when it deploys. A stack whose [allowed paths or path rules](/guide/path-rules) do not cover `<application id>/<common name>` is not checked for it — the row says why — and is never given an answer that another stack's check found.
+- The question is asked **once** for all the stacks that read the same certificate through the same connection, not once per stack. Two stacks on different connections (or the same one with different credentials) ask separately.
+
+A check that fails (permission denied, Infisical unreachable) is written on the row with its time, and the last good answer stays. An automatic redeploy is recorded in the [audit log](/guide/audit-log) as `stack.cert_update_auto`, with the certificate's name and its old and new Infisical ids — never a value — and listed on the stack's page with the trigger `cert-update`. One redeploy covers every certificate of the stack that moved, and none is queued while a deployment of the stack is already waiting.
+
+**Expiry.** If the certificate a row runs ends within 14 days and the check finds nothing newer — what a renewal that did not happen looks like from here — Wharf sends a notification, once, and the row shows **Expires soon**. A pinned row is not looked up, so it cannot be told apart from a renewed one and is never reported; neither is a row whose check failed. What has been announced is kept in memory: after a controller restart, a condition that still holds is announced once more.
+
 ## Errors you may see
 
-They appear in the deployment output and name the key that failed; see [Secret references](/guide/secret-references#when-a-deploy-fails).
+They appear in the deployment output and name the key that failed; see [Secret references](/guide/secret-references#when-a-deploy-fails). A failed check of a certificate row shows the same messages on its row.
 
 | Message | Meaning |
 |---|---|
@@ -115,8 +171,8 @@ They appear in the deployment output and name the key that failed; see [Secret r
 
 ## Good to know
 
-- **Three requests per certificate at most**: the search, then the PKCS#12 export or the bundle. Several fields of the same certificate in one deploy share them.
-- **A renewed certificate takes a deploy.** Every deploy recreates the stack's containers, so each one reads the new file, with no other action. But nothing redeploys by itself when Infisical renews a certificate: a [polling stack](/guide/stacks#triggers) only deploys when its branch moves. Click **Deploy now** (or trigger a deploy) after a renewal.
-- **The private key passes through the controller** and over the encrypted channel to the agent, and is written in `secrets/<KEY>` with mode 0600 on the host, like any other secret. It is never written to the audit log: only the keys' names are.
+- **Three requests per certificate at most** in a deploy: the search, then the PKCS#12 export or the bundle. Several fields of the same certificate in one deploy share them. The hourly check of a [policy](#redeploy-when-a-certificate-is-renewed) is the search alone.
+- **A renewed certificate takes a deploy.** Every deploy recreates the stack's containers, so each one reads the new file, with no other action. Nothing redeploys by itself when Infisical renews a certificate unless a [policy](#redeploy-when-a-certificate-is-renewed) is set to **Auto**: a [polling stack](/guide/stacks#triggers) only deploys when its branch moves. Without a policy, click **Deploy now** (or trigger a deploy) after a renewal.
+- **The private key passes through the controller** and over the encrypted channel to the agent. With an `environment:` secret it only ends up in the container; with `file:` it is also written in `secrets/<KEY>` with mode 0600 on the host, like any other secret. It is never written to the audit log: only the keys' names are.
 - **Credentials** are write-only, held in the controller's isolated key store, and part of an encrypted [backup](/guide/backup-restore).
 - **Redirects are not followed**, so a token cannot be forwarded to another host by the server's answer.
