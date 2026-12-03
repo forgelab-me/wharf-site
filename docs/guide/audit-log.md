@@ -1,6 +1,6 @@
 # Audit log
 
-Admin-only, under **Settings → Audit log**. An append-only record of who did what, and of what Wharf did on its own: sign-in/sign-out (local and SSO), container restart/stop, a stack's whole lifecycle (create/deploy/undeploy/delete/rename/trigger/image policy/secrets), hosts (approve/reject/rename/address), users, Git connections, registry credentials, SSO configuration, the volume file browser, volume backups, secret connections and references, vulnerability scanning, and the deployments Wharf starts by itself (a new commit seen by polling, an automatic image update).
+Admin-only, under **Settings → Audit log**. An append-only record of who did what, and of what Wharf did on its own: sign-in/sign-out (local and SSO), container restart/stop, a stack's whole lifecycle (create/deploy/undeploy/delete/rename/trigger/branch and compose path/image policy/secrets), hosts (approve/reject/rename/address), users, Git connections, registry credentials, SSO configuration, the volume file browser, volume backups, secret connections and references, vulnerability scanning, and the deployments Wharf starts by itself (a new commit seen by polling, an automatic image update).
 
 | Column | What it shows |
 |---|---|

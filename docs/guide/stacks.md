@@ -33,6 +33,12 @@ volumes:
 
 **Git repository fields** — repo URL (SSH or HTTPS), branch, and the path to the compose file inside it.
 
+An admin can change the **branch** and the **compose file path** afterwards, from the stack's page, without undeploying or deleting it — so the stack keeps its deployment history, image policies, secret connections and age key. The branch has to be a valid Git branch name, and the path relative to the repository root (no `..`) — the same check the new-stack form applies.
+
+Saving does **not** redeploy. The stack keeps running what it runs, and its page says *Source changed — not deployed yet* until the next deployment is queued: **Deploy now**, a webhook, or — on a polling stack — the next check, which deploys the new source even if the new branch sits on the commit the old one was last seen at. Wharf doesn't look for the branch when you save, so a wrong name shows up as a failed deployment carrying Git's own error; correct it and deploy again. The change is recorded in the [audit log](/guide/audit-log) as `stack.source_update`, with the old and new branch and path.
+
+The **repository URL can't be changed**. The credential belongs to it — a deploy key registered on that repository, or a shared connection to that Git host — and so do the files the stack's age key and secret references were set up for. To use another repository, create a new stack.
+
 **Credential** (Git only) — either a **dedicated SSH key** generated just for this stack (shown as a read-only Deploy Key to add to the repository after creation), or a **shared connection** already set up under [Git connections](/guide/git-connections). Use a shared connection when several stacks live in the same Git host/account — one key or token to maintain instead of one per stack.
 
 ## Triggers

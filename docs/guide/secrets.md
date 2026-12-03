@@ -144,6 +144,8 @@ services:
 
 The top-level `secrets:` block's `file:` or `environment:` only says where **Compose** gets the value from, never how the **container** receives it. A container that lists a secret under its own `secrets:` always gets it as a file at `/run/secrets/<name>`. Want a real environment variable inside the container instead? Skip the `secrets:` mechanism and use `${KEY}` as in the first sentence.
 
+The name after `./secrets/` has to be the name of one of the stack's secrets, letter for letter. If it is not, the deployment output starts with `warning: the compose file reads ./secrets/API_PFX, but the stack has no secret named API_PFX` and lists the names the stack does have, which usually shows the typo. (Agent 0.12.1 or later. Before it, Docker only said `bind source path does not exist`.)
+
 On disk, the two forms differ. `file:` needs its `secrets/<KEY>` file to last as long as the container might restart, so Wharf keeps it: one file per key actually used that way, nothing for a key that is not. `environment:` only needs the value in `.env` while `docker compose up` runs; Wharf deletes that file right after, and the container keeps working. So `environment:` is the one that leaves nothing behind on the host.
 
 ::: tip
