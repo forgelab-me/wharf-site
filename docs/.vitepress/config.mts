@@ -54,6 +54,7 @@ export default defineConfig({
           { text: 'OpenBao / Vault', link: '/guide/openbao-vault' },
           { text: 'Bitwarden', link: '/guide/bitwarden' },
           { text: 'Infisical', link: '/guide/infisical' },
+          { text: 'Infisical certificates', link: '/guide/infisical-certificates' },
           { text: 'Path rules', link: '/guide/path-rules' },
         ],
       },

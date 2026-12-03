@@ -21,6 +21,7 @@ A reference reads `ref+<scheme>://<path>#/<field>`.
 | `vault` | [OpenBao or HashiCorp Vault](/guide/openbao-vault) | `<mount>/<secret path>` | A field of the secret |
 | `bws` | [Bitwarden Secrets Manager](/guide/bitwarden) | `<project>/<secret key>` | `value` or `note` |
 | `infisical` | [Infisical](/guide/infisical) | `<project id>/<environment>[/<folder>]` | The secret's name |
+| `infisicalcert` | [Infisical Certificate Manager](/guide/infisical-certificates) | `<application id>/<common name>` | `pfx`, `pfx_password`, `cert`, `chain`, `fullchain` or `key` |
 
 Every scheme but `sops` goes through a [connection](/guide/secret-providers) an administrator sets up once and attaches to the stack. Any other scheme fails the deploy with a clear message.
 

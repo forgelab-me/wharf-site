@@ -7,6 +7,7 @@ A secret provider is a place your secrets live outside Git and outside Wharf, li
 | `ref+vault://` | [OpenBao or HashiCorp Vault](/guide/openbao-vault), KV v1 or v2, token or AppRole login | yes |
 | `ref+bws://` | [Bitwarden Secrets Manager](/guide/bitwarden), with a machine account | yes, and a tool to download |
 | `ref+infisical://` | [Infisical](/guide/infisical), cloud or self-hosted, access token or Universal Auth login | yes |
+| `ref+infisicalcert://` | [Infisical Certificate Manager](/guide/infisical-certificates): a certificate and its key, as PKCS#12 or PEM. Same login as Infisical, its own connection | yes |
 | `ref+sops://` | The stack's own `secrets.enc.yaml` | no |
 
 Setting one up takes three steps, the same for every provider: add a **connection** (once), attach it to the **stacks** that may use it, and write **references**.
