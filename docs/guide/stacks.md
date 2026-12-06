@@ -41,6 +41,21 @@ The **repository URL can't be changed**. The credential belongs to it — a depl
 
 **Credential** (Git only) — either a **dedicated SSH key** generated just for this stack (shown as a read-only Deploy Key to add to the repository after creation), or a **shared connection** already set up under [Git connections](/guide/git-connections). Use a shared connection when several stacks live in the same Git host/account — one key or token to maintain instead of one per stack.
 
+### Several compose files
+
+A repository that splits its configuration (`compose.yaml` plus a `compose.prod.yaml` override, say) is deployed by listing the files in the **compose file path** field, separated by commas:
+
+```text
+compose.yaml,deploy/compose.prod.yaml
+```
+
+They go to `docker compose` in that order, like repeated `-f` options: the later files complete and override the earlier ones, so each stack deploys what `docker compose -f compose.yaml -f deploy/compose.prod.yaml up` would. Up to ten files, each a path inside the repository, none twice. A stack with one path is unchanged.
+
+- **The first file is the project folder**, as in Compose. [`secrets.refs.yaml`](/guide/secret-references), `secrets.enc.yaml`, [config templates](/guide/config-templates) and `./secrets/KEY` files are looked for next to it, and the relative paths of the other files resolve from that folder.
+- **Image policies read the combined result.** An image set in the first file and changed in an override is tracked as the override says, and `wharf.*` [labels](/guide/image-policies#declare-them-in-the-compose-file) in any file count, the later one winning. Wharf reads an approximation of the merge for that (it never deploys from it): maps merge, a later value replaces an earlier one, a service's `labels` merge key by key, other lists are replaced rather than appended.
+- **Needs agent 0.14.0** on the stack's host. An older agent would deploy the first file alone without telling you, so Wharf refuses the deployment, and the teardown, with a message that says to update the agent.
+- A local stack is one file edited in the UI; this is for Git stacks.
+
 ## Triggers
 
 - **Manual** — nothing happens until someone clicks Deploy.
@@ -67,6 +82,7 @@ The very first check on a new polling stack only records a starting point — it
 The list is an overview of everything you manage, with live figures. Each stack is a row:
 
 - **State**: `running 3/3` when all its containers run, `partial 2/3` when some do not, `stopped 0/3`, `failed · 0/3` when its last deployment failed, `deploying` while one is queued or running. Hover it for the last deployment's status.
+- **State**: a one-shot service — a migration, an initialisation job — that exits when it is done would keep the stack at `partial 2/3` for ever. Mark it in the compose file with the label `wharf.ignore: state` and its containers stop counting (they stay listed, tagged *ignored*): the stack reads `running 2/2`. Only the displayed state is affected: an ignored service that crashes still appears in the [events](/guide/events) and its alerts. It takes effect at the stack's next successful deployment.
 - **Vulnerabilities**: the worst of its images, when [scanning](/guide/vulnerability-scanning) is on.
 - **CPU, memory, network and disk**: the stack's total; for network and disk a rate (kB/s) rather than a total since the containers started.
 
