@@ -58,3 +58,7 @@ A volume's detail page has a **Browse** button that opens its contents — every
 ### Back up a volume
 
 A named volume can be copied to a SMB share on a schedule, and restored into a new volume: see [Volume backups](/guide/volume-backups).
+
+## Events
+
+What Docker does to a container over time — out-of-memory kills, crashes, health changes, starts and stops, on any container of the host, Wharf's or not — is in the **Events** page, not on the container's own page. See [Events and auto-heal](/guide/events).

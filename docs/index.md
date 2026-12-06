@@ -23,6 +23,8 @@ features:
     details: Agents enroll with a self-signed, fingerprint-pinned connection — connect first, approve later. No shared credentials sprayed across hosts.
   - title: Live fleet visibility
     details: Containers, images, volumes, and networks across every connected host, pushed over a persistent tunnel — logs, processes, resource charts, on demand. The stacks list shows each stack's state, CPU, memory, network and disk live.
+  - title: Events and auto-heal
+    details: A journal of what Docker does to your containers — OOM kills, crashes, health changes, even outside Wharf — alerts for the ones that matter, and an opt-in restart of a container that turns unhealthy.
   - title: A graph of what runs
     details: A topology panel on every stack and host draws the containers, volumes and networks and how they connect, from what the agents report.
   - title: Image auto-update policies

@@ -8,11 +8,14 @@ Admin-only, under **Settings → Notifications**. One webhook, fired on the hand
 | A [volume backup](/guide/volume-backups) or restore failed, or could not restart a container it stopped | Immediately |
 | An [update is held back](/guide/image-policies#hold-back-an-update-that-is-worse) because the new image is worse than the running one | When it is found, once per image digest |
 | An update goes ahead **without** the vulnerability check (scanning off, the new image's scan failed, or nothing to compare with) | When it is applied, once per image digest |
+| A container [runs out of memory](/guide/events#alerts), keeps crashing (3 times in 10 minutes), becomes unhealthy and recovers, or is restarted by [auto-heal](/guide/events#auto-heal) | When the host's agent reports it, each category with its own switch (below) |
 | An enrolled agent goes dark | Checked every few minutes |
 | An agent falls behind on updates | Checked every few minutes |
 | The controller itself falls behind | Checked every few minutes |
 | A [certificate policy](/guide/infisical-certificates#redeploy-when-a-certificate-is-renewed) set to **Propose** finds a renewed certificate | Checked every hour, once per certificate |
 | The certificate a stack runs ends within 14 days and no newer one exists | Checked every hour, once |
+
+The container alerts come from the [events](/guide/events) each agent sends, so they need agent 0.13.0 or later and cover containers Wharf did not start too. A second panel, **Container alerts**, switches each of the four categories (out of memory, crash loop, unhealthy, auto-heal) on or off; all are on by default. A single crash that Docker recovers from is in the journal only.
 
 Notifications are sent by the controller, so they cannot tell you that the controller itself is down: for that, watch its [health check](/guide/monitoring) from outside.
 
