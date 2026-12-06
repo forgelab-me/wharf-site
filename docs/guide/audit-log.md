@@ -30,13 +30,15 @@ A deployment Wharf starts on its own is recorded the same way as one you start, 
 |---|---|---|
 | `stack.deploy_polling` | `polling` | The stack, and the short commit it moved to |
 | `stack.image_update_auto` | `auto-update` | The stack, and the service, image and short digest of the update |
+| `stack.image_update_blocked` | `auto-update` | The stack, and the service, the short digest and why an [update was held back](/guide/image-policies#hold-back-an-update-that-is-worse) (the numbers, applied → new). Once per digest |
+| `stack.image_update_ungated` | `auto-update` | The stack, and the service and why the gate could not judge an update that went ahead (scanning off, a failed scan, nothing to compare with). Once per digest |
 | `stack.cert_update_auto` | `auto-update` | The stack, and for each [certificate](/guide/infisical-certificates#redeploy-when-a-certificate-is-renewed) that was renewed, its common name and the Infisical ids of the old and the new one (`api.example.com: <old id> → <new id>`), never a value |
 | `stack.deploy_webhook` | `webhook` | The stack |
 | `volume_backup.run` | `backup-schedule` | The job, and the run it started (a manual run is under the user who clicked) |
 
 Only a deploy that was actually queued is logged. The first check of a new polling stack, which only records a starting point, is not; neither is an automatic update skipped because a deployment of that stack is already waiting. The stack's own page still lists every deployment with its trigger (`polling`, `image-update`, `cert-update`, `webhook`, `manual`).
 
-What you do by hand from a stack's page is logged under your own name, in the same category: `stack.image_policy_change` and `stack.cert_policy_change` when you set a policy (the certificate's name and the policy, e.g. `api.example.com -> auto`), and `stack.image_update_apply` and `stack.cert_update_apply` when you click **Apply**.
+What you do by hand from a stack's page is logged under your own name, in the same category: `stack.image_policy_change` and `stack.cert_policy_change` when you set a policy (the certificate's name and the policy, e.g. `api.example.com -> auto`), and `stack.image_update_apply` and `stack.cert_update_apply` when you click **Apply**. `stack.image_policy_change` also covers the apply window and the gate (`web window -> 02:00-05:00`, `web gate -> worse`), and an **Apply anyway** on a held-back update is logged as `stack.image_update_apply` with *applied anyway* and what the gate had found. Turning the [exploitation data](/guide/vulnerability-scanning#exploitation-data) on, off or refreshing it is `scan.threat_intel_enable`, `scan.threat_intel_disable` and `scan.threat_intel_refresh`.
 
 ## What isn't logged
 

@@ -63,7 +63,7 @@ A stack may only read the paths it is allowed, and a path starts with the projec
 
 A secret at the root of an environment is not covered by a rule that ends with a folder: put it in a folder, or allow `<project id>/prod` on the stack. Rules cannot tell two secrets of the same folder apart, since the secret's name is not part of the path.
 
-To use the same `secrets.refs.yaml` on several stacks, write `{stack}` in the path: `ref+infisical://<project id>/prod/{stack}#/password`. See [One file for several stacks](/guide/secret-references#one-file-for-several-stacks).
+To use the same `secrets.refs.yaml` on several stacks, write `{stack}` in the path: `ref+infisical://<project id>/prod/{stack}#/password`. To also keep a folder per host, add `{host}`: `<project id>/prod/{host}/{stack}`, as a path rule and in the reference. See [One file for several stacks](/guide/secret-references#one-file-for-several-stacks) and [the host id](/guide/path-rules#the-host-id).
 
 ## Errors you may see
 

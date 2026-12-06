@@ -6,6 +6,8 @@ Admin-only, under **Settings → Notifications**. One webhook, fired on the hand
 |---|---|
 | Deployment failed | Immediately |
 | A [volume backup](/guide/volume-backups) or restore failed, or could not restart a container it stopped | Immediately |
+| An [update is held back](/guide/image-policies#hold-back-an-update-that-is-worse) because the new image is worse than the running one | When it is found, once per image digest |
+| An update goes ahead **without** the vulnerability check (scanning off, the new image's scan failed, or nothing to compare with) | When it is applied, once per image digest |
 | An enrolled agent goes dark | Checked every few minutes |
 | An agent falls behind on updates | Checked every few minutes |
 | The controller itself falls behind | Checked every few minutes |

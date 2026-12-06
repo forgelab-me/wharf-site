@@ -28,7 +28,7 @@ features:
   - title: Image auto-update policies
     details: Pin, auto-redeploy, or just flag when a tag's digest moves, against any registry that speaks the Docker Registry v2 protocol.
   - title: Vulnerability scanning
-    details: Optional. Shows the known CVEs of every image your fleet runs, and of the update that would come next, before you apply it. A view, not a gate.
+    details: Optional. Shows the known CVEs of every image your fleet runs, and of the update that would come next, before you apply it. A view, with one gate you choose: hold back an automatic update that is worse than the running image.
   - title: Multi-user, with real SSO
     details: Admin/operator roles, OIDC for any standard-compliant provider, and optional AD/LDAP-group-to-role mapping.
   - title: GitOps or just paste a compose file

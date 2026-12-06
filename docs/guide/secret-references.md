@@ -53,8 +53,10 @@ SOPHOS_TOKEN: ref+bws://homelab/{stack}_SOPHOS#/value
 
 - It is only a way of not writing the id. The [path rules](/guide/path-rules) and the allowed paths are checked on the path that results, so a stack still cannot read what is not its own.
 - An error shows the real path (`homelab/dnsweaver-2_PIHOLE`), the one to look for in the provider.
-- It works in the **path** only, not after `#/`, and it is the only thing allowed between braces: `{name}` or a stray brace is refused when the file is read.
+- It works in the **path** only, not after `#/`, and `{stack}` and `{host}` are the only things allowed between braces: `{name}` or a stray brace is refused when the file is read.
 - The id is the one in the stack's address. It does not change when you rename the stack.
+
+`{host}` works the same way and stands for the id of the host the stack runs on, to keep a folder per server: `ref+infisical://<project id>/prod/{host}/{stack}#/smb` reads `prod/docker1/traefik-1` for the stack `traefik-1` on `docker1`. A stack that has no host cannot use it: the deployment fails with *{host} cannot be used: this stack has no host*. See [the host id](/guide/path-rules#the-host-id).
 
 ## The rules are strict on purpose
 
