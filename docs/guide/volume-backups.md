@@ -113,7 +113,7 @@ Then use `http://<that machine>:7070` as the endpoint, with the key above. This 
 
 ### What you will see on the NAS
 
-The objects are real files: `<bucket>/<prefix>/<host id>/config`, `keys/`, `index/`, `snapshots/`, `data/00…ff/`. But a restic repository is **not** readable by browsing it: the data is cut into encrypted, deduplicated chunks, named by a hash. Seeing the files tells you the backup is there and how big it is, not what is in it. To look inside, restore a snapshot into a new volume, or use `restic` with the [repository password](#without-wharf).
+The objects are real files: `<bucket>/<prefix>/<host id>/config`, `keys/`, `index/`, `snapshots/`, `data/00…ff/`. But a restic repository is **not** readable by browsing it: the data is cut into encrypted, deduplicated chunks, named by a hash. Seeing the files tells you the backup is there and how big it is, not what is in it. To look inside, [browse a snapshot](#_5-browse-and-download-files) in Wharf, restore it into a new volume, or use `restic` with the [repository password](#without-wharf).
 
 ### A private CA
 
@@ -286,6 +286,18 @@ restic -r s3:https://s3.example.lan:7070/<bucket>/<prefix>/<host id> snapshots
 
 To back up Wharf itself, and to restore it when its machine is gone, see [Backing up Wharf itself](/guide/backup-restore#backing-up-wharf-itself).
 
+## 5. Browse and download files
+
+On the job's page, **Browse files…**: pick the volume and one of its snapshots (newest first), then walk the folders as they were when the snapshot was taken. A file has **Download**, a folder has **.zip** and **.tar**, and so has the folder you are in (**Download this folder**), which is how you take a whole volume.
+
+- **Nothing is restored and nothing is written.** The agent of the host that made the backup reads the repository, with the keys it already uses, and lists one folder at a time. A folder with more than 2000 entries shows the first 2000 and says so: download it as an archive to get them all.
+- **The data goes through the controller without being kept.** The agent sends the file to the controller over its own certificate-checked connection, and the controller passes it on to your browser. It is always a download, never shown in the page, so a file is never opened by the browser.
+- **A download is a read of the data in clear**, which the repository's encryption protects against everyone but Wharf's administrators. It is admin only, and every download is in the [audit log](/guide/audit-log) (`volume_backup.browse_download`: the job, the volume, the path and the snapshot).
+- **Up to 4 GiB per download.** A bigger folder is cut and the download fails, rather than ending as a short file that looks whole: restore it into a volume instead. A host sends two downloads at most at once.
+- **Symbolic links** are listed, and come in an archive as links. Their target is not shown.
+
+It needs agent 0.16.0 or later on the host. The snapshot is opened at the folder of one volume, so a path can never leave it.
+
 ## Security
 
 - **The share or the bucket sees only ciphertext**: restic encrypts on the host, before anything is written. The S3 service sees object names and sizes, not contents.
@@ -293,6 +305,7 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 - **An S3 key is never on a command line.** It is given to the helper as an environment variable by name, so it does not appear in a process list, and it is removed from anything the agent reports. There is no mounted volume to inspect either. The access key (like a SMB user name) is a setting and is shown on the destination's page; the secret key never is.
 - **Certificates are always checked.** A private CA can be given for a destination; there is no switch to skip the check.
 - **While a run is on, the share's password is in the options of the temporary Docker volume**, which `docker volume inspect` shows to anyone who can use Docker on that host (they can already read everything on it). The volume is removed when the run ends, and a crash's leftovers are removed when the agent next starts. The agent creates it through Docker's API, so the password never appears in a process list.
+- **Browsing and downloading give an administrator the contents of a backup.** They are for people who can already open the volume's files (see the [volume browser](/guide/docker-resources)): a file is sent only on a click, it is not kept by the controller, and each download is audited.
 - **A host that is compromised can delete its own backups**, since it writes to the share with a user that has write rights. Give that user the least rights it needs, and use your file server's own snapshots (ZFS, btrfs, Windows shadow copies) as a second line that a host cannot reach.
 - **The helper is the restic project's own image**, pinned by digest: it is pulled from Docker Hub the first time (about 46 MB, for `amd64`, `arm64`, `arm/v7` and `386`).
 
@@ -303,6 +316,7 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 - The host must be able to pull `restic/restic` from Docker Hub once.
 - **Named volumes only.** Bind mounts, anonymous volumes and the compose files are not backed up.
 - A restore goes into a **new** volume. Restoring over a live volume is not offered.
+- Browsing needs agent 0.16.0 or later. A download is limited to 4 GiB, and a folder listing to 2000 entries.
 - A password or user name with a comma is refused.
 - A job belongs to one host. A host runs one backup at a time, the next one waits.
 
@@ -323,8 +337,12 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 | `the endpoint does not know this access key` | The access key is wrong |
 | `the bucket does not exist` | Create it, or **Initialize the repository**, which creates it when the key may |
 | `the keys are valid but not allowed to use this bucket` | The key has no right on this bucket |
-| `the endpoint cannot be used: … x509 …` | The certificate is not trusted: paste the CA that signed it in the destination (or fix the endpoint's certificate) |
+| `the endpoint's certificate is not trusted` | Paste the CA that signed it in the destination. If it is already there, the host reaches another server than the one you mean: a name with several addresses (a LAN one and a public one, for instance) serves two different certificates. Check what the name resolves to **from that host and from a container on it** (`docker run --rm alpine nslookup <name>`). A CA given to a destination replaces the system authorities for that destination, so a publicly signed certificate is refused too |
 | `the endpoint cannot be used: … dial tcp … connection refused / timeout` | The host cannot reach the endpoint: check the address, the port and the firewall **from that host** |
+| `browsing a snapshot needs agent 0.16.0 or later` | Update the agent of that host |
+| `that file or folder is not in this snapshot` | The path does not exist in that snapshot (it may be a newer file): pick another snapshot |
+| `this host is already sending two downloads` | Wait for one to finish |
+| `the host did not start sending in time` | The agent did not answer: check that it is connected, then try again |
 | `a backup or restore of the volume … is already running on this host` | Wait for the other run |
 | `this volume does not exist on the host` | The volume was removed or renamed since the job was set up |
 | `some files could not be read; the snapshot is valid but incomplete` | A file was unreadable or vanished while being copied (a warning) |
@@ -362,5 +380,7 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 **How big is the first backup?** About the size of the volume, a little less if it compresses. After that, only what changed is added: a run page shows **Added** for each volume.
 
 **Can I restore a volume that was removed?** Yes. The restore page also offers the volumes the job has ever backed up, not only the ones that exist now.
+
+**Can I see the files of a backup?** Yes: **Browse files…** on the job's page, see [Browse and download files](#_5-browse-and-download-files). The repository itself stays opaque on the share or in the bucket, since that is what keeps it encrypted.
 
 **Can I look at a backup without Wharf?** Yes, it is a plain restic repository: see [Without Wharf](#without-wharf).

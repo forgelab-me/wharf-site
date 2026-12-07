@@ -149,6 +149,30 @@ A single global check runs every hour — not per stack, not configurable — ov
 
 A check that fails (permission denied, Infisical unreachable) is written on the row with its time, and the last good answer stays. An automatic redeploy is recorded in the [audit log](/guide/audit-log) as `stack.cert_update_auto`, with the certificate's name and its old and new Infisical ids — never a value — and listed on the stack's page with the trigger `cert-update`. One redeploy covers every certificate of the stack that moved, and none is queued while a deployment of the stack is already waiting.
 
+### Declare the policy in the compose file
+
+Instead of choosing on the stack's page, a service can say it in its labels, so the policy is reviewed in Git like the rest:
+
+```yaml
+services:
+  traefik:
+    image: traefik:v3
+    labels:
+      wharf.cert.policy: auto
+```
+
+| Label | Values |
+|---|---|
+| `wharf.cert.policy` | `pinned`, `auto` or `propose` |
+
+The certificates a stack reads come from its `secrets.refs.yaml`, not from one service, so the label belongs to the **stack**: it sets the policy of **every** certificate the stack reads, whichever service carries it (put it on the one that uses them). There is no per-certificate label: a stack that needs two policies is two stacks.
+
+- **It is read after every successful deployment**, once the rows of the certificates that deployment read exist. A stack's very first deployment therefore already gets its rows with the policy of the label, with no step in between.
+- **A policy the compose file declares is the source of truth.** The selector of every row is shown locked (*set by the compose file*), and a change made from the page is refused. Remove the label and the setting is the page's again, with the value it last had.
+- **Declaring `pinned` is a policy like the others**: it stops the hourly check and forgets what the last one found, as choosing it on the page does.
+- **A value Wharf cannot use never fails a deployment** that has already succeeded. A value that is not a policy, a label that is not known (`wharf.cert.polcy`), or two services that declare different policies (Wharf does not guess which one the stack means) change nothing, leave the setting unlocked, and are shown under the selector.
+- An image's update policy has its own labels: see [Image update policies](/guide/image-policies#declare-them-in-the-compose-file).
+
 **Expiry.** If the certificate a row runs ends within 14 days and the check finds nothing newer — what a renewal that did not happen looks like from here — Wharf sends a notification, once, and the row shows **Expires soon**. A pinned row is not looked up, so it cannot be told apart from a renewed one and is never reported; neither is a row whose check failed. What has been announced is kept in memory: after a controller restart, a condition that still holds is announced once more.
 
 ## Errors you may see
