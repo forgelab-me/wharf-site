@@ -1,24 +1,24 @@
 # Volume backups
 
-Wharf can copy the named Docker volumes of a host to a SMB (CIFS) share on a schedule or on demand, and restore them. The copies go into an encrypted, deduplicated [restic](https://restic.net) repository, so the share only ever holds ciphertext, a second copy of an unchanged volume costs almost nothing, and old snapshots can be thinned out by a retention rule.
+Wharf can copy the named Docker volumes of a host to a SMB (CIFS) share or to an S3 bucket on a schedule or on demand, and restore them. The copies go into an encrypted, deduplicated [restic](https://restic.net) repository, so the destination only ever holds ciphertext, a second copy of an unchanged volume costs almost nothing, and old snapshots can be thinned out by a retention rule.
 
 | | |
 |---|---|
 | **What is backed up** | Named Docker volumes, one snapshot per volume. Not bind mounts, not anonymous volumes, not compose files |
-| **Where to** | A SMB share (NAS, Windows or Samba file server) |
+| **Where to** | A SMB share (NAS, Windows or Samba file server), or an S3 bucket (AWS, MinIO, Garage, Backblaze B2, [versitygw](#prepare-a-bucket-s3) in front of a NAS…) |
 | **How it is stored** | One restic repository per host and destination, encrypted with a password Wharf generates |
 | **When** | A cron schedule, or **Back up now** |
 | **Consistency** | Copy while the containers run, or stop the containers that use the volumes for the copy |
 | **Restore** | Into a **new** volume, never over the original |
 
-It needs [agent](/guide/hosts) 0.9.1 or later on the host that owns the volumes.
+It needs [agent](/guide/hosts) 0.9.1 or later on the host that owns the volumes, and 0.15.0 or later (with controller 0.30.0) for an S3 destination.
 
 ![The Backups page: jobs, and the history of their runs](/screenshots/backups.png)
 
 ## In five steps
 
-1. On your file server, [prepare a share](#prepare-the-share) and a user for the backups.
-2. **Settings → Backup destinations → Add a destination**, and **save the repository password** Wharf shows once.
+1. On your file server, [prepare a share](#prepare-the-share) and a user for the backups, or [a bucket](#prepare-a-bucket-s3) and a key.
+2. **Settings → Backup destinations → Add a SMB share** (or **Add an S3 bucket**), and **save the repository password** Wharf shows once.
 3. **Backups → New job**: pick the host, tick the stacks or volumes (or give a label), set a schedule and how to treat the containers.
 4. On the job's page, **Initialize the repository** (once per host), then **Back up now**.
 5. Look at the run, and try a **Restore…** into a new volume once, so you know it works before you need it.
@@ -30,7 +30,7 @@ flowchart LR
     C["Controller<br/>jobs, schedule, history,<br/>passwords in the key store"]
     A["Agent (on the host)"]
     H["restic helper container<br/>volumes mounted read-only"]
-    S[("SMB share<br/>encrypted repository")]
+    S[("SMB share or S3 bucket<br/>encrypted repository")]
 
     C -- "run, with the credentials<br/>for this run only (mTLS)" --> A
     A -- "starts" --> H
@@ -41,9 +41,9 @@ flowchart LR
     class C accent;
 ```
 
-*The controller never touches the data: the volumes are read on their own host, and the bytes go from there to the share.*
+*The controller never touches the data: the volumes are read on their own host, and the bytes go from there to the destination.*
 
-For each run, the agent has Docker mount the share as a temporary volume, starts the official `restic/restic` image with your volumes mounted read-only next to it, and removes the temporary volume at the end. The share's password is therefore known to the agent only for the length of a run, and nothing restic-related runs inside the controller.
+For each run, the agent starts the official `restic/restic` image with your volumes mounted read-only next to it. For a **share**, it first has Docker mount the share as a temporary volume, and removes that volume at the end, so the share's password is known to the agent only for the length of a run. For a **bucket**, nothing is mounted: restic talks to the S3 endpoint itself, over the network, with the keys passed to the helper as environment variables. Nothing restic-related runs inside the controller.
 
 ## Prepare the share
 
@@ -76,9 +76,52 @@ smbclient //nas.example.lan/backups -U wharf-backup -c ls
 
 The host also needs the `cifs` kernel module, which most Linux distributions include, and must be able to reach the file server by the name or address you give Wharf.
 
+## Prepare a bucket (S3)
+
+Any S3-compatible service works: AWS S3, Backblaze B2, MinIO, Garage, Ceph… What Wharf needs is an **endpoint**, a **bucket** (it can create it, see below), and an **access key and secret key** that may read and write that bucket. Give it a key of its own, limited to this bucket.
+
+Nothing is mounted on the host: the restic helper reaches the endpoint over the network, so the host only needs a route to it, and, for `https`, a certificate it can verify.
+
+### A NAS that only speaks SMB: versitygw
+
+If all you have is a NAS that shares folders over SMB, [versitygw](https://github.com/versity/versitygw) turns a folder into an S3 endpoint. Each top-level folder is a bucket and each object is a plain file, so the NAS stays the place where the data lives. A minimal Compose file, run on any machine that can reach the NAS and that the agents can reach:
+
+```yaml
+services:
+  s3:
+    image: ghcr.io/versity/versitygw:latest
+    command: ["--port", ":7070", "posix", "--sidecar", "/side", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: wharf-backup
+      ROOT_SECRET_KEY: ${S3_SECRET}      # a long random string
+    volumes:
+      - data:/data                       # the buckets: the folder you want to see on the NAS
+      - side:/side                       # gateway metadata, outside /data (the gateway refuses it inside)
+    ports:
+      - "7070:7070"
+
+volumes:
+  side: {}
+  data: {}                               # or a bind mount, or a CIFS volume: see below
+```
+
+Then use `http://<that machine>:7070` as the endpoint, with the key above. This is what Wharf's S3 support was tested against.
+
+- **The data volume can be a CIFS volume on the NAS**, as for any Compose volume (`driver_opts` with `type: cifs`), which puts the objects on the NAS. Keep the gateway's own `/side` metadata on a local volume. A CIFS mount is slower than a local disk and does not support everything a local filesystem does (extended attributes, in particular), so **check a backup and a restore** before relying on it.
+- **Plain `http` sends the keys and the encrypted data in the clear** on your network. For anything beyond a trusted LAN, give the gateway a certificate (`--cert` and `--key`) and use `https`: see [a private CA](#a-private-ca).
+- The example uses the gateway's root key to keep it short. If your gateway supports separate users, give Wharf its own.
+
+### What you will see on the NAS
+
+The objects are real files: `<bucket>/<prefix>/<host id>/config`, `keys/`, `index/`, `snapshots/`, `data/00…ff/`. But a restic repository is **not** readable by browsing it: the data is cut into encrypted, deduplicated chunks, named by a hash. Seeing the files tells you the backup is there and how big it is, not what is in it. To look inside, restore a snapshot into a new volume, or use `restic` with the [repository password](#without-wharf).
+
+### A private CA
+
+If the endpoint is `https` with a certificate signed by your own authority (or a self-signed one), paste that certificate into the destination's **CA certificate** field. Wharf hands it to the restic helper for that destination only, and **never turns certificate checking off**. Only certificates are accepted there: a private key is refused.
+
 ## 1. Add a destination
 
-**Settings → Backup destinations → Add a destination** (admin only).
+**Settings → Backup destinations → Add a SMB share** or **Add an S3 bucket** (admin only).
 
 ![The backup destinations](/screenshots/backup-destinations.png)
 
@@ -96,6 +139,18 @@ The host also needs the `cifs` kernel module, which most Linux distributions inc
 
 Use a user and a share that exist only for these backups, with the least rights that let it read and write there.
 
+For an **S3 bucket**:
+
+| Field | Meaning |
+|---|---|
+| Name | A name for the list, e.g. `s3-backups` |
+| Endpoint | `https://s3.example.lan:7070` or `http://192.168.1.20:7070`: scheme, host and port, no path. Each host reaches it from where its agent runs, so it has to resolve and be reachable there |
+| Bucket | The bucket's name (3 to 63 lowercase letters, digits, dots and dashes). Initializing a host's repository creates it when it is missing and the key may do so |
+| Prefix | Optional, inside the bucket. Each host gets its own repository under it, named after the host's id |
+| Region | Optional. Leave it empty for a self-hosted gateway; AWS and Backblaze B2 need theirs |
+| Access key, Secret key | The key Wharf's agents use. The secret key is write-only: never shown again once saved |
+| CA certificate | Optional, for an `https` endpoint signed by your own authority: see [a private CA](#a-private-ca) |
+
 On creation Wharf generates the **repository password**, the one that encrypts the backups, and shows it **once**. Save it somewhere safe. Without it the backups cannot be read by anyone. It is kept in the controller's key store, so it is part of the controller's encrypted [backup](/guide/backup-restore) too, and an administrator can show it again from the destination's page (**Reveal the repository password**, recorded in the [audit log](/guide/audit-log)), which is what you need to restore on another machine.
 
 ![The repository password, shown once when the destination is created](/screenshots/backup-repo-password.png)
@@ -105,6 +160,8 @@ The password lives in the controller's key store, so if the controller is lost, 
 :::
 
 **Test** mounts the share from a host you pick and writes a file to it. It tells you whether the share is reachable and writable, and whether that host already has a repository there.
+
+For a bucket, **Test** asks the endpoint, from the host you pick, for that host's repository. It proves the route, the certificate, the keys and the bucket, in a few seconds, and says which of them is wrong (*the endpoint refused the secret key*, *does not know this access key*, *the bucket does not exist*…). It writes nothing: a key that may read but not write is only found by **Initialize the repository** or the first backup.
 
 ## 2. Create a job
 
@@ -164,7 +221,7 @@ Wharf remembers whether each host's repository exists, from what it has seen (a 
 | **not known yet** | Nothing has told yet (a repository made before this was shown, say). **Test the destination**, or initialize it if it is new |
 | a red banner, **backups and restores are blocked** | It is known to be missing. The buttons are disabled and the page offers **Initialize the repository** |
 
-While it is known to be missing, a scheduled run is recorded in the history as an error `REPO_NOT_INITIALIZED` (and notified) instead of being started. Changing a destination's server, share or folder makes Wharf forget what it knew, since the repositories may now be elsewhere.
+While it is known to be missing, a scheduled run is recorded in the history as an error `REPO_NOT_INITIALIZED` (and notified) instead of being started. Changing a destination's server, share or folder (or its endpoint, bucket or prefix) makes Wharf forget what it knew, since the repositories may now be elsewhere.
 
 ### Consistency, and databases
 
@@ -216,7 +273,14 @@ restic -r /mnt/backups/wharf/<host id> snapshots
 restic -r /mnt/backups/wharf/<host id> restore latest --tag volume:<name> --target /restore
 ```
 
-Each snapshot is tagged `wharf` and `volume:<name>`, taken with the host name `wharf-<host id>`, and holds the volume under `/volumes/<name>`.
+For a bucket, restic reads it directly, from any machine that can reach the endpoint:
+
+```bash
+export AWS_ACCESS_KEY_ID=<access key> AWS_SECRET_ACCESS_KEY=<secret key>
+restic -r s3:https://s3.example.lan:7070/<bucket>/<prefix>/<host id> snapshots
+```
+
+(add `--cacert ca.pem` for a [private CA](#a-private-ca)). Each snapshot is tagged `wharf` and `volume:<name>`, taken with the host name `wharf-<host id>`, and holds the volume under `/volumes/<name>`.
 
 ### The controller's own volume
 
@@ -224,16 +288,18 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 
 ## Security
 
-- **The share sees only ciphertext**: restic encrypts on the host, before anything is written.
-- **The SMB password and the repository password live in the controller's key store**, are write-only, never shown in a log, an audit entry or an error message, and are sent to the agent for one run only.
+- **The share or the bucket sees only ciphertext**: restic encrypts on the host, before anything is written. The S3 service sees object names and sizes, not contents.
+- **The SMB password, the S3 secret key and the repository password live in the controller's key store**, are write-only, never shown in a log, an audit entry or an error message, and are sent to the agent for one run only.
+- **An S3 key is never on a command line.** It is given to the helper as an environment variable by name, so it does not appear in a process list, and it is removed from anything the agent reports. There is no mounted volume to inspect either. The access key (like a SMB user name) is a setting and is shown on the destination's page; the secret key never is.
+- **Certificates are always checked.** A private CA can be given for a destination; there is no switch to skip the check.
 - **While a run is on, the share's password is in the options of the temporary Docker volume**, which `docker volume inspect` shows to anyone who can use Docker on that host (they can already read everything on it). The volume is removed when the run ends, and a crash's leftovers are removed when the agent next starts. The agent creates it through Docker's API, so the password never appears in a process list.
 - **A host that is compromised can delete its own backups**, since it writes to the share with a user that has write rights. Give that user the least rights it needs, and use your file server's own snapshots (ZFS, btrfs, Windows shadow copies) as a second line that a host cannot reach.
 - **The helper is the restic project's own image**, pinned by digest: it is pulled from Docker Hub the first time (about 46 MB, for `amd64`, `arm64`, `arm/v7` and `386`).
 
 ## Requirements and limits
 
-- Agent 0.9.1 or later, with access to the Docker socket (the usual install).
-- The host's kernel needs the `cifs` module (most Linux distributions have it) and the host must reach the file server.
+- Agent 0.9.1 or later, with access to the Docker socket (the usual install); agent 0.15.0 or later for an S3 destination.
+- For a share: the host's kernel needs the `cifs` module (most Linux distributions have it) and the host must reach the file server. For a bucket: the host must reach the endpoint, and nothing else is needed.
 - The host must be able to pull `restic/restic` from Docker Hub once.
 - **Named volumes only.** Bind mounts, anonymous volumes and the compose files are not backed up.
 - A restore goes into a **new** volume. Restoring over a live volume is not offered.
@@ -252,6 +318,13 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 | `pull the restic image: …` | The host cannot pull `restic/restic` from Docker Hub |
 | `the host … is not connected right now` | The agent is offline. A scheduled run is recorded as an error |
 | `volume backups need agent 0.9.1 or later` | Update the agent |
+| `an S3 destination needs agent 0.15.0 or later` | Update the agent of that host |
+| `the endpoint refused the secret key` | The secret key is wrong (or, with AWS and similar, the region is) |
+| `the endpoint does not know this access key` | The access key is wrong |
+| `the bucket does not exist` | Create it, or **Initialize the repository**, which creates it when the key may |
+| `the keys are valid but not allowed to use this bucket` | The key has no right on this bucket |
+| `the endpoint cannot be used: … x509 …` | The certificate is not trusted: paste the CA that signed it in the destination (or fix the endpoint's certificate) |
+| `the endpoint cannot be used: … dial tcp … connection refused / timeout` | The host cannot reach the endpoint: check the address, the port and the firewall **from that host** |
 | `a backup or restore of the volume … is already running on this host` | Wait for the other run |
 | `this volume does not exist on the host` | The volume was removed or renamed since the job was set up |
 | `some files could not be read; the snapshot is valid but incomplete` | A file was unreadable or vanished while being copied (a warning) |
@@ -277,6 +350,10 @@ To back up Wharf itself, and to restore it when its machine is gone, see [Backin
 **Can two hosts use one destination?** Yes. Each gets its own repository, in a folder named after its id, so they never share or lock each other.
 
 **Can I use the same share for several jobs?** Yes. The jobs of one host share that host's repository, and identical data is stored once.
+
+**Why does a wrong key fail within seconds on Test and Initialize, but not in the middle of a backup?** restic retries a failing S3 request for fifteen minutes. Wharf stops the commands that open or create the repository after a few retries, because someone is waiting for the answer, and tells you what restic last said. A running backup keeps restic's patience, so a network blip in the middle of a long transfer does not lose the run.
+
+**Can I change a destination from SMB to S3?** No: the type is fixed once created, because the repository is a different place. Add an S3 destination, point a job at it, and initialize. The old snapshots stay where they are.
 
 **How do I move to another share?** Edit the destination. Wharf forgets the state of its repositories, and the new place starts empty: copy the old repository folder across (it is an ordinary folder) and **Test**, or initialize a new one and start over.
 

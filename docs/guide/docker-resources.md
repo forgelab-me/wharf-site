@@ -57,7 +57,7 @@ A volume's detail page has a **Browse** button that opens its contents — every
 
 ### Back up a volume
 
-A named volume can be copied to a SMB share on a schedule, and restored into a new volume: see [Volume backups](/guide/volume-backups).
+A named volume can be copied to a SMB share or an S3 bucket on a schedule, and restored into a new volume: see [Volume backups](/guide/volume-backups).
 
 ## Events
 

@@ -35,6 +35,7 @@ A deployment Wharf starts on its own is recorded the same way as one you start, 
 | `stack.cert_update_auto` | `auto-update` | The stack, and for each [certificate](/guide/infisical-certificates#redeploy-when-a-certificate-is-renewed) that was renewed, its common name and the Infisical ids of the old and the new one (`api.example.com: <old id> → <new id>`), never a value |
 | `stack.deploy_webhook` | `webhook` | The stack |
 | `volume_backup.run` | `backup-schedule` | The job, and the run it started (a manual run is under the user who clicked) |
+| `backup.scheduled_run` | `backup-schedule` | The object written to the bucket and its size, or why it failed (a manual run is under the user who clicked). Never a key |
 
 Only a deploy that was actually queued is logged. The first check of a new polling stack, which only records a starting point, is not; neither is an automatic update skipped because a deployment of that stack is already waiting. The stack's own page still lists every deployment with its trigger (`polling`, `image-update`, `cert-update`, `webhook`, `manual`).
 
