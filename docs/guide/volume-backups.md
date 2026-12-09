@@ -326,7 +326,8 @@ It needs agent 0.16.0 or later on the host. The snapshot is opened at the folder
 |---|---|
 | `the repository is not initialized for this host` | Use **Initialize the repository** on the job's page, once |
 | `the repository password is wrong` | The destination's repository password was changed outside Wharf, or the folder holds another repository |
-| `the repository is locked by another operation` | Another restic is using it. A run waits up to five minutes for the lock |
+| `the repository is locked by another operation` | Another restic is using it, or an interrupted run (an agent restart, a stopped helper) left its lock behind. A run waits up to five minutes for the lock. If nothing is running, use **Remove stale locks** on the job's page (agent 0.17.0 or later): it removes the locks restic considers abandoned, those with no refresh for 30 minutes. A more recent lock stays until it ages; if you are sure nothing else uses the repository (no run, no other Wharf or restic on it), **Remove every lock**, under *The repository stays locked*, removes it too, and is refused while a run of this host and destination is in progress |
+| `removing locks needs agent 0.17.0 or later` | Update the agent of that host |
 | `docker could not run the helper: … permission denied` | The share refused the user name or password |
 | `docker could not run the helper: …` (a timeout or no route) | The host cannot reach the file server, or the name does not resolve **on that host** |
 | `pull the restic image: …` | The host cannot pull `restic/restic` from Docker Hub |
