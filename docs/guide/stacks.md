@@ -56,6 +56,29 @@ They go to `docker compose` in that order, like repeated `-f` options: the later
 - **Needs agent 0.14.0** on the stack's host. An older agent would deploy the first file alone without telling you, so Wharf refuses the deployment, and the teardown, with a message that says to update the agent.
 - A local stack is one file edited in the UI; this is for Git stacks.
 
+### Services built from the repository
+
+A service can be built from a Dockerfile kept in the repository next to the compose file, instead of pulling an image:
+
+```yaml
+services:
+  gateway:
+    build: .
+    image: hap-gateway:local   # the name given to what is built
+    network_mode: host
+```
+
+At each deployment, Wharf builds these services on the host that runs the stack, **before** it recreates anything, then starts the stack. The build output goes to the deployment's log. If the build fails the deployment fails and the containers that are running are left as they are.
+
+- **Why a build step.** `docker compose up` alone only builds an image that does not exist yet, so a changed Dockerfile or source file would never be picked up. `docker compose build --pull` also fetches the newest base image (the `FROM`) each time.
+- **Nothing is pushed.** The image stays on the host that built it: no registry, no separate "build" object. The compose file in Git is what says what to build, and a stack on two hosts builds twice. There is no rollback to an earlier image, as nothing earlier is kept; redeploy an earlier commit instead.
+- **Not tracked for updates.** A service with `build:` has no row under **Images** and no [update policy](/guide/image-policies): there is no registry digest to compare with what is running. Redeploy to rebuild.
+- **Git stacks only.** The Dockerfile and what it copies come from the clone. A local stack has no files next to its compose file, so only a build context that is a Git URL can work there.
+- **Secrets.** The stack's `.env` is present during the build, so `${VAR}` works in `build.args`. A build argument stays in the history of the image: do not put a real secret there.
+- **The classic builder.** The agent's image does not include the `buildx` plugin, so Compose builds with the classic builder and says so in the log. `build.secrets`, `RUN --mount=...`, `ssh`, additional contexts and multi-platform builds need BuildKit and fail with *the classic builder doesn't support secrets*.
+- **Needs agent 0.18.0.** An older agent still deploys the stack, but only builds an image that is missing.
+- A service whose `build:` comes from `extends` is not recognised and keeps Compose's behaviour of building only when the image is missing.
+
 ## Triggers
 
 - **Manual** — nothing happens until someone clicks Deploy.

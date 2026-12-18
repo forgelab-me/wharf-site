@@ -1,6 +1,6 @@
 # Image update policies
 
-On a stack's page, every image its services use gets a row under **Images** — except one already pinned to a digest in the compose file itself (`image: nginx@sha256:...`). There's no "latest digest" to check against a fixed one, so Wharf doesn't track it here at all; it just deploys exactly what the compose file says, same as `docker compose` would.
+On a stack's page, every image its services use gets a row under **Images** — except a service [built from the repository](/guide/stacks#services-built-from-the-repository) (it has a `build:` section: what it runs is made on the host, there is no registry digest to follow) and one already pinned to a digest in the compose file itself (`image: nginx@sha256:...`). There's no "latest digest" to check against a fixed one, so Wharf doesn't track it here at all; it just deploys exactly what the compose file says, same as `docker compose` would.
 
 For everything else:
 
