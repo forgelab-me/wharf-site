@@ -41,7 +41,9 @@ A dedicated `/containers/{id}/logs` page for anything the inline preview is too 
 
 Same host/search filters and sortable columns as Containers, plus an **In use / Unused** filter (a volume/network/image with nothing currently using it is flagged "unused" so you can spot cleanup candidates). Volume sizes load asynchronously, right after the page itself — real, on-demand disk usage per volume, not something guessed or kept running continuously in the background.
 
-With scanning on, a **Vulnerabilities** column shows the same badge for every image in use. Click through to a detail page for the full picture: an image's layers and its Dockerfile-derived `CMD`/`ENTRYPOINT`/`ENV`; a volume's mount options and labels; a network's driver/scope/connected containers.
+The volumes list's **Driver** column says what a `local` volume is made of: a volume created with `driver_opts` of `type: cifs`, `nfs` or `tmpfs`, or with `o: bind`, shows as *local (cifs)*, *local (nfs)*, *local (tmpfs)* or *local (bind)* rather than plain *local*, so a volume backed by a share is not mistaken for one on the host's own disk. Only the type leaves the host; the address, the user name and the password in the options are never sent for this column. It needs agent 0.19.0 or later (an older agent shows *local*, as before).
+
+With scanning on, a **Vulnerabilities** column shows the same badge for every image in use. Click through to a detail page for the full picture: an image's layers and its Dockerfile-derived `CMD`/`ENTRYPOINT`/`ENV`; a volume's mount options (the password of an option string such as `o=addr=…,username=…,password=…` is masked as `password=••••••••`, and so are `pass=`, `passwd=` and `pwd=`) and labels; a network's driver/scope/connected containers.
 
 ### Removing images, volumes, networks — admin only
 

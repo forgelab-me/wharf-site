@@ -36,9 +36,21 @@ A deployment Wharf starts on its own is recorded the same way as one you start, 
 | `stack.deploy_webhook` | `webhook` | The stack |
 | `volume_backup.run` | `backup-schedule` | The job, and the run it started (a manual run is under the user who clicked) |
 | `volume_backup.browse_download` | The user who clicked | The job, with the volume, the path and the start of the snapshot id (never the content) |
+| `volume_backup.repository_unlock` | The user who clicked | The job, and whether *stale locks* or *all locks* were removed, with the host |
 | `backup.scheduled_run` | `backup-schedule` | The object written to the bucket and its size, or why it failed (a manual run is under the user who clicked). Never a key |
 
 Only a deploy that was actually queued is logged. The first check of a new polling stack, which only records a starting point, is not; neither is an automatic update skipped because a deployment of that stack is already waiting. The stack's own page still lists every deployment with its trigger (`polling`, `image-update`, `cert-update`, `webhook`, `manual`).
+
+Enrolling and rotating agents is logged too, in the *Hosts* category, under a fixed name because no signed-in user is involved:
+
+| Action | User | Target and detail |
+|---|---|---|
+| `host.approve` | `enrollment-token` | The host id, when a [single-use enrollment token](/guide/hosts) approved the agent without a click (approving by hand is under your own name) |
+| `host.rotate_cert` | `agent:<host id>` | The host id, and the fingerprint of the certificate the agent announced when it [rotated its own](/guide/hosts#certificate-rotation) |
+| `host.enroll_refused` | `agent` | The certificate fingerprint, and why: an invalid, expired or already used enrollment token, or too many pending enrollments. At most one entry per reason every 5 minutes, so a flood on the agent port cannot fill the log |
+| `host.purge_pending` | `system` | How many pending hosts were removed because nobody approved them within `WHARF_PENDING_TTL` |
+
+Generating an enrollment token (`host.enrollment_token`) is logged under your own name.
 
 What you do by hand from a stack's page is logged under your own name, in the same category: `stack.image_policy_change` and `stack.cert_policy_change` when you set a policy (the certificate's name and the policy, e.g. `api.example.com -> auto`), and `stack.image_update_apply` and `stack.cert_update_apply` when you click **Apply**. `stack.image_policy_change` also covers the apply window and the gate (`web window -> 02:00-05:00`, `web gate -> worse`), and an **Apply anyway** on a held-back update is logged as `stack.image_update_apply` with *applied anyway* and what the gate had found. Turning the [exploitation data](/guide/vulnerability-scanning#exploitation-data) on, off or refreshing it is `scan.threat_intel_enable`, `scan.threat_intel_disable` and `scan.threat_intel_refresh`.
 
